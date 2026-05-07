@@ -207,8 +207,20 @@ rec {
       }) valid-local-crates);
 
 
+  # Percent-encode a git ref (branch/tag/rev) the way Cargo.lock v4 does.
+  # Cargo uses `url::form_urlencoded::byte_serialize` (rust-lang/cargo#12280):
+  # `[A-Za-z0-9*-._]` pass through, ` ` becomes `+`, everything else becomes
+  # `%XX`. We list the URL-significant ASCII characters explicitly. `%` must
+  # come first so escapes we introduce are not themselves rewritten —
+  # builtins.replaceStrings is a single left-to-right pass that does not
+  # re-scan replacement output.
+  urlEncodeGitRef = replaceStrings
+    [ "%"   "\""  "#"   "&"   "+"   "/"   "<"   "="   ">"   "?"   "["   "\\"  "]"   "^"   "`"   "{"   "|"   "}"   " " ]
+    [ "%25" "%22" "%23" "%26" "%2B" "%2F" "%3C" "%3D" "%3E" "%3F" "%5B" "%5C" "%5D" "%5E" "%60" "%7B" "%7C" "%7D" "+" ];
+
   # Build a simplified crate into from a parsed Cargo.toml.
   mkPkgInfoFromCargoToml = { lockVersion ? 3, package, features ? {}, target ? {}, ... }@args: src: main-workspace: let
+    encodeRef = if lockVersion >= 4 then urlEncodeGitRef else (s: s);
     transDeps = target: kind:
       mapAttrsToList (name: v:
         {
@@ -231,12 +243,13 @@ rec {
               "registry+${v.registry-index}"
             else if v ? git then
               # For v1 and v2, git-branch URLs are encoded as "git+url" with no query parameters.
+              # For v4, branch/tag/rev names are percent-encoded (cargo PR #12280).
               if v ? branch && lockVersion >= 3 then
-                "git+${v.git}?branch=${v.branch}"
+                "git+${v.git}?branch=${encodeRef v.branch}"
               else if v ? tag then
-                "git+${v.git}?tag=${v.tag}"
+                "git+${v.git}?tag=${encodeRef v.tag}"
               else if v ? rev then
-                "git+${v.git}?rev=${v.rev}"
+                "git+${v.git}?rev=${encodeRef v.rev}"
               else
                 "git+${v.git}"
             else if v ? path then

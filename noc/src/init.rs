@@ -93,7 +93,7 @@ impl super::App for Args {
                     We recommand to regenerate the lock via `cargo update` with cargo >= 1.53.0 and retry.",
                 )
             }
-            3 => {}
+            3 | 4 => {}
             _ => eprintln!("warning: Unsupported version of Cargo.lock, building may fail"),
         }
 
@@ -227,6 +227,25 @@ struct FlakeTemplate {
     git_srcs: BTreeMap<String, String>,
 }
 
+/// Percent-encode a git ref the way Cargo.lock v4 encodes it.
+///
+/// Cargo uses `url::form_urlencoded::byte_serialize` (rust-lang/cargo#12280):
+/// `[A-Za-z0-9*-._]` pass through, ` ` (0x20) becomes `+`, every other byte
+/// becomes `%XX` in upper-case hex.
+fn encode_git_ref(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => {
+                out.push(b as char);
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
 mod filters {
     pub fn nix_escape(s: &str) -> askama::Result<String> {
         Ok(s.replace('\\', "\\\\").replace('"', "\\\""))
@@ -268,12 +287,23 @@ impl FlakeTemplate {
                 self.registries.insert(url.into(), flake_ref);
             }
             DepSource::Git { url, ref_ } => {
-                let source_url = match ref_ {
-                    GitRef::Tag(tag) => format!("{}?tag={}", url, tag),
-                    GitRef::Branch(branch) if lock_version >= 3 => {
-                        format!("{}?branch={}", url, branch)
+                // Cargo.lock v4 percent-encodes branch/tag/rev names in the
+                // source URL (rust-lang/cargo#12280). The Nix side matches
+                // against this encoded form, so the gitSrcs key we generate
+                // must use the same encoding.
+                let enc = |s: &str| -> String {
+                    if lock_version >= 4 {
+                        encode_git_ref(s)
+                    } else {
+                        s.to_owned()
                     }
-                    GitRef::Rev(rev) => format!("{}?rev={}", url, rev),
+                };
+                let source_url = match ref_ {
+                    GitRef::Tag(tag) => format!("{}?tag={}", url, enc(tag)),
+                    GitRef::Branch(branch) if lock_version >= 3 => {
+                        format!("{}?branch={}", url, enc(branch))
+                    }
+                    GitRef::Rev(rev) => format!("{}?rev={}", url, enc(rev)),
                     GitRef::NotSpecified | GitRef::Branch(_) => url.to_owned(),
                 };
 

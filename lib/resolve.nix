@@ -23,11 +23,14 @@ in rec {
   #   };
   # }
   #
-  # Currently (rust 1.63.0), there are 3 versions of the lock file.
-  # We support V1, V2 and V3.
+  # We support V1, V2, V3 and V4 of the lock file.
+  # V4 (default since Cargo 1.83) only differs from V3 in that branch/tag/rev
+  # names in `git+...` source URLs are percent-encoded. Encoding for V4 is
+  # handled in `mkPkgInfoFromCargoToml` (see lib/pkg-info.nix), so the rest of
+  # the resolver is version-agnostic.
   # See:
-  # https://github.com/rust-lang/cargo/blob/rust-1.63.0/src/cargo/core/resolver/resolve.rs#L56
-  # https://github.com/rust-lang/cargo/blob/rust-1.63.0/src/cargo/core/resolver/encode.rs
+  # https://github.com/rust-lang/cargo/pull/12280
+  # https://github.com/rust-lang/cargo/pull/14595
   resolveDepsFromLock = getPkgInfo: lock: let
     # For git sources, they are referenced without the locked hash part after `#`.
     # Define: "git+https://github.com/dtolnay/semver?tag=1.0.4#ea9ea80c023ba3913b9ab0af1d983f137b4110a5"
@@ -109,7 +112,7 @@ in rec {
       };
 
   in
-    assert assertMsg (lock.version or 3 == 3) "Unsupported version of Cargo.lock: ${toString lock.version}";
+    assert assertMsg (elem (lock.version or 3) [ 3 4 ]) "Unsupported version of Cargo.lock: ${toString lock.version}";
     resolved;
 
   # Calculate the closure of each feature, with `dep:pkg` and `pkg?/feat` syntax desugared.

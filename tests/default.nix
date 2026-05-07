@@ -115,6 +115,7 @@ in
     dependency-v1 = ./dependency-v1;
     dependency-v2 = ./dependency-v2;
     dependency-v3 = ./dependency-v3;
+    dependency-v4 = ./dependency-v4;
     features = ./features;
     libz-dynamic = ./libz-dynamic;
     libz-static = ./libz-static;
@@ -132,6 +133,7 @@ in
     dependency-v1 = ./dependency-v1;
     dependency-v2 = ./dependency-v2;
     dependency-v3 = ./dependency-v3;
+    dependency-v4 = ./dependency-v4;
     features = ./features;
 
     workspace-virtual = ./workspace-virtual;
