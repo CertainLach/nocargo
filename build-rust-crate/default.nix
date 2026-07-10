@@ -61,7 +61,6 @@ let
     ++ lib.optional (p ? debug-assertions) "-Cdebug-assertions=${convertBool "no" "yes" p.debug-assertions}"
     ++ lib.optional (p ? overflow-checks) "-Coverflow-checks=${convertBool "no" "yes" p.debug-assertions}"
     ++ lib.optional (!procMacro && p.lto or false != false) "-Clto=${if p.lto == true then "fat" else p.lto}"
-    ++ lib.optional (p.panic or "unwind" != "unwind") "-Cpanic=${p.panic}"
     # `incremental` is not useful since Nix builds in a sandbox.
     ++ lib.optional (p ? codegen-units) "-Ccodegen-units=${toString p.codegen-units}"
     ++ lib.optional (p.rpath or false) "-Crpath"
@@ -87,6 +86,8 @@ let
 
   profile' = convertProfile profile;
   buildProfile' = convertProfile ({inherit (profile) name;} // (profile.build-override or {}));
+
+  panicFlags = lib.optional (profile.panic or "unwind" != "unwind") "-Cpanic=${profile.panic}";
 
   commonArgs = {
     inherit pname version src;
@@ -176,7 +177,9 @@ let
     buildInputs = toDevDrvs dependencies;
 
     dependencies = libDeps;
-  } // commonArgs // profile');
+  } // commonArgs // profile' // {
+    buildFlags = profile'.buildFlags ++ panicFlags;
+  });
 
 in
   libDrv // {
