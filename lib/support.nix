@@ -197,7 +197,7 @@ rec {
           
           pkgsBuild = mapAttrs (id: features: let info = pkgSet.${id}; in
               buildRustCrate' info {
-                inherit (info) version src procMacro;
+                inherit (info) version src;
                 inherit features profile rustc;
                 pname = info.name;
                 capLints = if localSrcInfos ? id then null else "allow";
@@ -210,7 +210,7 @@ rec {
 
           pkgs = mapAttrs (id: features: let info = pkgSet.${id}; in
               buildRustCrate' info {
-                inherit (info) version src links procMacro;
+                inherit (info) version src links;
                 inherit features profile rustc;
                 pname = info.name;
                 capLints = if localSrcInfos ? id then null else "allow";

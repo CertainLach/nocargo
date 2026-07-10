@@ -14,7 +14,6 @@
 , capLints ? null
 , buildFlags ? []
 , buildScriptBuildFlags ? []
-, procMacro ? false
 
 , nativeBuildInputs ? []
 , propagatedBuildInputs ? []
@@ -36,7 +35,6 @@ let
   # TODO: Pass target binary paths instead of drv here?
   mkDeps = map ({ rename, drv, ... }: lib.concatStringsSep ":" [
     (toString rename)
-    (toString drv.procMacro)
     drv.out
     drv.dev
   ]);
@@ -60,13 +58,15 @@ let
     # TODO: `-Cstrip` is not handled since stdenv will always strip them.
     ++ lib.optional (p ? debug-assertions) "-Cdebug-assertions=${convertBool "no" "yes" p.debug-assertions}"
     ++ lib.optional (p ? overflow-checks) "-Coverflow-checks=${convertBool "no" "yes" p.debug-assertions}"
-    ++ lib.optional (!procMacro && p.lto or false != false) "-Clto=${if p.lto == true then "fat" else p.lto}"
     # `incremental` is not useful since Nix builds in a sandbox.
     ++ lib.optional (p ? codegen-units) "-Ccodegen-units=${toString p.codegen-units}"
     ++ lib.optional (p.rpath or false) "-Crpath"
+  ;
 
-    ++ lib.optional (p.lto or false == false) "-Cembed-bitcode=no"
-    ;
+  ltoFlags = p:
+    if p.lto or false != false
+    then [ "-Clto=${if p.lto == true then "fat" else p.lto}" ]
+    else [ "-Cembed-bitcode=no" ];
 
   convertProfile = p: {
     buildFlags =
@@ -76,6 +76,7 @@ let
 
     buildScriptBuildFlags =
       profileToRustcFlags (p.build-override or {})
+      ++ ltoFlags (p.build-override or {})
       ++ buildScriptBuildFlags;
 
     # Build script environments.
@@ -116,7 +117,6 @@ let
     "capLints"
     "buildFlags"
     "buildScriptBuildFlags"
-    "procMacro"
     "nativeBuildInputs"
     "propagatedBuildInputs"
   ];
@@ -154,7 +154,7 @@ let
 
     builder = ./builder-lib.sh;
     outputs = [ "out" "dev" ];
-    inherit builderCommon buildDrv features rustcMeta procMacro;
+    inherit builderCommon buildDrv features rustcMeta;
 
     # Transitively propagate upstream `-sys` crates' ld dependencies.
     # Since `rlib` doesn't link.
@@ -162,7 +162,10 @@ let
 
     dependencies = libDeps;
 
-  } // commonArgs // profile');
+  } // commonArgs // profile' // {
+    buildFlagsIfProcMacro = ltoFlags { };
+    buildFlagsIfNotProcMacro = ltoFlags profile;
+  });
 
   binDrv = stdenv.mkDerivation ({
     name = "rust_${pname}-${version}-bin";
@@ -178,7 +181,7 @@ let
 
     dependencies = libDeps;
   } // commonArgs // profile' // {
-    buildFlags = profile'.buildFlags ++ panicFlags;
+    buildFlags = profile'.buildFlags ++ ltoFlags profile ++ panicFlags;
   });
 
 in

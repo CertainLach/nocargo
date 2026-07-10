@@ -109,8 +109,8 @@ configurePhase() {
     fi
 
     # Implicitly link library of current crate, if exists.
-    if [[ -e "$libDevDrv"/lib ]]; then
-        addExternFlags buildFlagsArray link "::$libOutDrv:$libDevDrv"
+    if [[ -e "$libDevDrv"/rlib ]]; then
+        addExternFlags buildFlagsArray link ":$libOutDrv:$libDevDrv"
     fi
 
     # Actually unused.

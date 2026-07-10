@@ -34,16 +34,14 @@ configurePhase() {
     fi
 
     mapfile -t crateTypes < <(jq --raw-output '.lib."crate-type" // ["lib"] | .[]' "$cargoTomlJson")
-    cargoTomlIsProcMacro="$(jq --raw-output 'if .lib."proc-macro" or .lib."proc_macro" then "1" else "" end' "$cargoTomlJson")"
+    procMacro="$(jq --raw-output 'if .lib."proc-macro" or .lib."proc_macro" then "1" else "" end' "$cargoTomlJson")"
 
-    if [[ "$cargoTomlIsProcMacro" != "$procMacro" ]]; then
-        echo "Cargo.toml says proc-macro = ${cargoTomlIsProcMacro:-0} but it is built with procMacro = ${procMacro:-0}"
-        exit 1
-    fi
     if [[ -n "$procMacro" ]]; then
         # Override crate type.
         crateTypes=("proc-macro")
-        buildFlagsArray+=(--extern=proc_macro)
+        buildFlagsArray+=(--extern=proc_macro $buildFlagsIfProcMacro)
+    else
+        buildFlagsArray+=($buildFlagsIfNotProcMacro)
     fi
 
     needLinkDeps=
@@ -93,10 +91,10 @@ buildPhase() {
     printf -v crateTypesCommaSep '%s,' "${crateTypes[@]}"
     crateTypesCommaSep="${crateTypesCommaSep%,}"
 
-    mkdir -p $out/lib
+    mkdir -p $out/rlib
     runRustc "Building lib" \
         "$libSrc" \
-        --out-dir="$out/lib" \
+        --out-dir="$out/rlib" \
         --crate-name="$crateName" \
         --crate-type="$crateTypesCommaSep" \
         --emit=metadata,link \
@@ -110,11 +108,29 @@ buildPhase() {
 installPhase() {
     runHook preInstall
 
-    mkdir -p $out $bin $dev/lib $dev/rust-support/deps-closure
+    mkdir -p $out $bin $dev/rlib $dev/rust-support/deps-closure
+
+    if [[ -n "$procMacro" ]]; then
+        touch $dev/rust-support/proc-macro
+    fi
+
+    local crateType
+    for crateType in "${crateTypes[@]}"; do
+        case "$crateType" in
+            cdylib)
+                mkdir -p $out/lib
+                mv -t $out/lib $out/rlib/*"$sharedLibraryExt" 2>/dev/null || true
+                ;;
+            staticlib)
+                mkdir -p $out/lib
+                mv -t $out/lib $out/rlib/*.a 2>/dev/null || true
+                ;;
+        esac
+    done
 
     # May be empty.
-    mv -t $dev/lib $out/lib/*.rmeta 2>/dev/null || true
-    ln -sft $dev/rust-support/deps-closure $out/lib/* $dev/lib/* 2>/dev/null || true
+    mv -t $dev/rlib $out/rlib/*.rmeta 2>/dev/null || true
+    ln -sft $dev/rust-support/deps-closure $out/rlib/* $dev/rlib/* 2>/dev/null || true
 
     runHook postInstall
 }
